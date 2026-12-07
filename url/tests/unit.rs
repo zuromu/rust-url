@@ -67,6 +67,34 @@ fn test_relative_empty() {
     assert_eq!(url.as_str(), "sc://%C3%B1");
 }
 
+/// https://github.com/servo/rust-url/issues/1164
+#[test]
+fn test_relative_special_solidus_run() {
+    let base: Url = "http://example.org/".parse().unwrap();
+    for input in ["///test", "////test", "/\\/test", "\\//test"] {
+        assert_eq!(
+            base.join(input).unwrap().as_str(),
+            "http://test/",
+            "joining {input:?}"
+        );
+    }
+}
+
+/// https://github.com/servo/rust-url/issues/1164
+#[test]
+fn test_relative_non_special_solidus_run_has_no_violation() {
+    use url::SyntaxViolation;
+    let base: Url = "foo://host/path".parse().unwrap();
+    let violation = Cell::new(None);
+    let url = Url::options()
+        .base_url(Some(&base))
+        .syntax_violation_callback(Some(&|v| violation.set(Some(v))))
+        .parse("///q")
+        .unwrap();
+    assert_eq!(url.as_str(), "foo:///q");
+    assert_eq!(violation.take(), Option::<SyntaxViolation>::None);
+}
+
 #[test]
 fn test_strip_trailing_spaces_from_opaque_path() {
     let mut url: Url = "data:space   ?query".parse().unwrap();
