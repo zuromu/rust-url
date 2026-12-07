@@ -1118,6 +1118,31 @@ fn test_slicing() {
             ..Default::default()
         },
         ExpectedSlices {
+            full: "https://user@domain.com:9742/path/file.ext#fragment",
+            scheme: "https",
+            username: "user",
+            host: "domain.com",
+            port: "9742",
+            path: "/path/file.ext",
+            fragment: "fragment",
+            ..Default::default()
+        },
+        ExpectedSlices {
+            full: "https://:pass@domain.com:9742/path/file.ext#fragment",
+            scheme: "https",
+            password: "pass",
+            host: "domain.com",
+            port: "9742",
+            path: "/path/file.ext",
+            fragment: "fragment",
+            ..Default::default()
+        },
+        ExpectedSlices {
+            full: "foo://",
+            scheme: "foo",
+            ..Default::default()
+        },
+        ExpectedSlices {
             full: "blob:blob-info",
             scheme: "blob",
             path: "blob-info",
@@ -1146,6 +1171,73 @@ fn test_slicing() {
             expected_slices.fragment
         );
         assert_eq!(&url[..AfterFragment], expected_slices.full);
+    }
+}
+
+#[test]
+fn test_slicing_username_without_password() {
+    use url::Position::*;
+
+    let url = Url::parse("http://userDpass@mozilla.org").unwrap();
+    assert_eq!(&url[BeforeUsername..AfterUsername], "userDpass");
+    assert_eq!(&url[AfterUsername..BeforePassword], "");
+    assert_eq!(&url[BeforePassword..AfterPassword], "");
+    assert_eq!(&url[AfterPassword..BeforeHost], "@");
+    assert_eq!(&url[BeforeUsername..AfterPassword], "userDpass");
+    assert_eq!(&url[..AfterPassword], "http://userDpass");
+    assert_eq!(&url[BeforeHost..AfterHost], "mozilla.org");
+
+    let mut mutated = Url::parse("https://user:pass@mozilla.org/path").unwrap();
+    mutated.set_password(None).unwrap();
+    assert_eq!(&mutated[BeforeUsername..AfterUsername], "user");
+    assert_eq!(&mutated[BeforePassword..AfterPassword], "");
+    assert_eq!(&mutated[AfterPassword..BeforeHost], "@");
+    assert_eq!(&mutated[BeforeUsername..AfterPassword], "user");
+}
+
+#[test]
+fn test_slicing_all_position_pairs() {
+    use url::Position::*;
+
+    let positions = [
+        BeforeScheme,
+        AfterScheme,
+        BeforeUsername,
+        AfterUsername,
+        BeforePassword,
+        AfterPassword,
+        BeforeHost,
+        AfterHost,
+        BeforePort,
+        AfterPort,
+        BeforePath,
+        AfterPath,
+        BeforeQuery,
+        AfterQuery,
+        BeforeFragment,
+        AfterFragment,
+    ];
+
+    let inputs = [
+        "http://userDpass@mozilla.org",
+        "https://user:pass@domain.com:9742/path/file.ext?key=val#fragment",
+        "https://:pass@domain.com/",
+        "https://domain.com/",
+        "foo://",
+        "file:///tmp/test",
+        "blob:blob-info",
+        "foo:/.//bar",
+    ];
+
+    for input in inputs {
+        let url = Url::parse(input).unwrap();
+        for (i, &start) in positions.iter().enumerate() {
+            let _ = &url[start..];
+            let _ = &url[..start];
+            for &end in &positions[i..] {
+                let _ = &url[start..end];
+            }
+        }
     }
 }
 
