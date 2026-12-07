@@ -220,8 +220,14 @@ impl<'a, T: Target> Serializer<'a, T> {
     /// If that suffix is non-empty,
     /// its content is assumed to already be in `application/x-www-form-urlencoded` syntax.
     /// If `start_position` exceeds the target's length, it is set to the target's length.
+    /// If `start_position` is not on a UTF-8 character boundary, it is moved back to the
+    /// nearest character boundary.
     pub fn for_suffix(mut target: T, start_position: usize) -> Self {
-        let start_position = start_position.min(target.as_mut_string().len());
+        let string = target.as_mut_string();
+        let mut start_position = start_position.min(string.len());
+        while !string.is_char_boundary(start_position) {
+            start_position -= 1;
+        }
 
         Serializer {
             target: Some(target),

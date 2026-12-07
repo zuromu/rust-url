@@ -471,6 +471,69 @@ fn form_urlencoded_encoding_override() {
 }
 
 #[test]
+/// https://github.com/servo/rust-url/issues/872
+fn test_form_urlencoded_for_suffix_char_boundary() {
+    // Exact reproduction from #872: byte index 1 falls inside 2-byte 'é'.
+    let mut serializer = form_urlencoded::Serializer::for_suffix(String::from("é0"), 1);
+    serializer.clear();
+    assert_eq!(serializer.finish(), "");
+
+    // Mutably borrowed String target with non-char-boundary start_position.
+    let mut borrowed = String::from("é0");
+    form_urlencoded::Serializer::for_suffix(&mut borrowed, 1)
+        .clear()
+        .append_pair("a", "b")
+        .finish();
+    assert_eq!(borrowed, "a=b");
+
+    // Prefix before a 2-byte character: index inside 'é' (bytes 1..3) adjusts back to 1.
+    let cleared = form_urlencoded::Serializer::for_suffix(String::from("aé0"), 2)
+        .clear()
+        .finish();
+    assert_eq!(cleared, "a");
+
+    let cleared_then_appended = form_urlencoded::Serializer::for_suffix(String::from("aé0"), 2)
+        .clear()
+        .append_pair("k", "v")
+        .finish();
+    assert_eq!(cleared_then_appended, "ak=v");
+
+    let appended_without_clear = form_urlencoded::Serializer::for_suffix(String::from("aé0"), 2)
+        .append_pair("k", "v")
+        .finish();
+    assert_eq!(appended_without_clear, "aé0&k=v");
+
+    // Multi-byte 4-byte character ('😀' occupies bytes 1..5 in "a😀b").
+    for pos in 2..=4 {
+        let cleared = form_urlencoded::Serializer::for_suffix(String::from("a😀b"), pos)
+            .clear()
+            .finish();
+        assert_eq!(cleared, "a", "start_position = {pos}");
+    }
+
+    // Valid char boundaries and out-of-bounds positions remain intact.
+    let at_boundary = form_urlencoded::Serializer::for_suffix(String::from("a😀b"), 5)
+        .clear()
+        .finish();
+    assert_eq!(at_boundary, "a😀");
+
+    let past_end = form_urlencoded::Serializer::for_suffix(String::from("a😀b"), 100)
+        .clear()
+        .append_pair("k", "v")
+        .finish();
+    assert_eq!(past_end, "a😀bk=v");
+
+    let prefix = "https://example.com/é?";
+    let mut url_str = String::from(prefix);
+    url_str.push_str("a=1");
+    let replaced = form_urlencoded::Serializer::for_suffix(url_str, prefix.len())
+        .clear()
+        .append_pair("b", "2")
+        .finish();
+    assert_eq!(replaced, "https://example.com/é?b=2");
+}
+
+#[test]
 /// https://github.com/servo/rust-url/issues/61
 fn issue_61() {
     let mut url = Url::parse("http://mozilla.org").unwrap();
