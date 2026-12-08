@@ -2025,8 +2025,18 @@ impl Url {
         let scheme_type = SchemeType::from(self.scheme());
 
         if let Some(host) = host {
-            if host.is_empty() && scheme_type.is_special() && !scheme_type.is_file() {
-                return Err(ParseError::EmptyHost);
+            if host.is_empty() {
+                if scheme_type.is_special() && !scheme_type.is_file() {
+                    return Err(ParseError::EmptyHost);
+                }
+                // The setter parses the value in host state with a state override,
+                // where an empty host is a failure if the URL includes credentials
+                // or has a port. Otherwise the serialization would not re-parse.
+                let includes_credentials =
+                    !self.username().is_empty() || !self.password().unwrap_or("").is_empty();
+                if includes_credentials || self.port.is_some() {
+                    return Err(ParseError::EmptyHost);
+                }
             }
             let mut host_substr = host;
             // Otherwise, if c is U+003A (:) and the [] flag is unset, then

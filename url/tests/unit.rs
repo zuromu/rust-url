@@ -563,6 +563,38 @@ fn test_set_host() {
 }
 
 #[test]
+// https://github.com/servo/rust-url/issues/1174
+fn test_set_host_empty_with_credentials_or_port() {
+    // A non-special URL that has a port or credentials can not get an empty host:
+    // the URL Standard's host setter returns failure in that case.
+    for input in ["sc://test:12/", "tps://example.net:1234", "foo://host:1/"] {
+        let mut url = Url::parse(input).unwrap();
+        let before = url.as_str().to_owned();
+        assert_eq!(url.set_host(Some("")), Err(url::ParseError::EmptyHost));
+        assert_eq!(url.as_str(), before);
+        assert_eq!(url.username(), "");
+        assert_eq!(url.password(), None);
+        url.check_invariants().unwrap();
+    }
+
+    let mut url = Url::parse("foo://user@host/").unwrap();
+    let before = url.as_str().to_owned();
+    assert_eq!(url.set_host(Some("")), Err(url::ParseError::EmptyHost));
+    assert_eq!(url.as_str(), before);
+    assert_eq!(url.username(), "user");
+    assert_eq!(url.password(), None);
+    url.check_invariants().unwrap();
+
+    // Without credentials and without a port the empty host is still allowed.
+    let mut url = Url::parse("foo://host/").unwrap();
+    url.set_host(Some("")).unwrap();
+    assert_eq!(url.as_str(), "foo:///");
+    assert_eq!(url.host_str(), None);
+    assert_eq!(url.password(), None);
+    url.check_invariants().unwrap();
+}
+
+#[test]
 // https://github.com/servo/rust-url/issues/166
 fn test_leading_dots() {
     assert_eq!(
