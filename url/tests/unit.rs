@@ -1489,3 +1489,34 @@ fn issue_1112() {
     url.set_host(Some("")).unwrap();
     assert_eq!(url.as_str(), "a:///x");
 }
+
+/// <https://github.com/servo/rust-url/issues/1164>
+/// A run of solidi after a relative reference is skipped entirely for special
+/// schemes, and only the first two start the authority for non-special ones.
+#[test]
+fn issue_1164_relative_solidus_run() {
+    use url::SyntaxViolation::*;
+
+    let base = Url::parse("http://example.org/").unwrap();
+    let options = Url::options().base_url(Some(&base));
+    for input in ["///test", "////test", "/\\/test", "\\//test"] {
+        assert_eq!(
+            options.parse(input).unwrap().as_str(),
+            "http://test/",
+            "input: {input}"
+        );
+    }
+
+    // Three solidi against a non-special base mean an empty authority and a
+    // path, not an invalid authority, so no violation is reported.
+    let base = Url::parse("foo://host/path").unwrap();
+    let violation = Cell::new(None);
+    let url = Url::options()
+        .base_url(Some(&base))
+        .syntax_violation_callback(Some(&|v| violation.set(Some(v))))
+        .parse("///q")
+        .unwrap();
+    assert_eq!(url.as_str(), "foo:///q");
+    assert_eq!(violation.take(), None);
+    assert_ne!(ExpectedDoubleSlash.description(), "");
+}

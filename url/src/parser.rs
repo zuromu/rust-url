@@ -743,17 +743,24 @@ impl Parser<'_> {
             Some('/') | Some('\\') => {
                 let (slashes_count, remaining) = input.count_matching(|c| matches!(c, '/' | '\\'));
                 if slashes_count >= 2 {
-                    self.log_violation_if(SyntaxViolation::ExpectedDoubleSlash, || {
-                        input
-                            .clone()
-                            .take_while(|&c| matches!(c, '/' | '\\'))
-                            .collect::<String>()
-                            != "//"
-                    });
                     let scheme_end = base_url.scheme_end;
                     debug_assert!(base_url.byte_at(scheme_end) == b':');
                     self.serialization
                         .push_str(base_url.slice(..scheme_end + 1));
+                    if scheme_type.is_special() {
+                        // After the two slashes a special URL ignores every further
+                        // slash or backslash, so the authority starts at `remaining`.
+                        self.log_violation_if(SyntaxViolation::ExpectedDoubleSlash, || {
+                            input
+                                .clone()
+                                .take_while(|&c| matches!(c, '/' | '\\'))
+                                .collect::<String>()
+                                != "//"
+                        });
+                        return self.after_double_slash(remaining, scheme_type, scheme_end);
+                    }
+                    // For a non-special scheme exactly two slashes start the
+                    // authority; a third one begins the path.
                     if let Some(after_prefix) = input.split_prefix("//") {
                         return self.after_double_slash(after_prefix, scheme_type, scheme_end);
                     }
