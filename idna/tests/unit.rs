@@ -138,3 +138,39 @@ fn unicode_before_delimiter() {
     let config = idna::Config::default();
     assert!(config.to_ascii("xn--f\u{34a}-PTP").is_err());
 }
+
+// https://github.com/servo/rust-url/issues/1181
+#[test]
+fn bidi_error_in_ascii_label_after_punycode_label() {
+    use idna::uts46::{AsciiDenyList, DnsLength, ErrorPolicy, Hyphens, ProcessingError, Uts46};
+
+    let domain = b"xn--ngbrx4e.0ab";
+    let uts = Uts46::new();
+    let deny = AsciiDenyList::EMPTY;
+    let hyphens = Hyphens::Allow;
+
+    let mut sink = String::new();
+    let result = uts.process(
+        domain,
+        deny,
+        hyphens,
+        ErrorPolicy::MarkErrors,
+        |_, _, _| false,
+        &mut sink,
+        None,
+    );
+    assert!(matches!(result, Err(ProcessingError::ValidityError)));
+    assert!(sink.contains('\u{FFFD}'));
+
+    let (ui, ui_result) = uts.to_user_interface(domain, deny, hyphens, |_, _, _| false);
+    assert!(ui_result.is_err());
+    assert!(ui.contains('\u{FFFD}'));
+
+    let (unicode, unicode_result) = uts.to_unicode(domain, deny, hyphens);
+    assert!(unicode_result.is_err());
+    assert!(unicode.contains('\u{FFFD}'));
+
+    assert!(uts
+        .to_ascii(domain, deny, hyphens, DnsLength::Ignore)
+        .is_err());
+}

@@ -1445,7 +1445,7 @@ impl Uts46 {
 
         let is_bidi = self.is_bidi(domain_buffer);
         if is_bidi {
-            for label in domain_buffer.split_mut(|c| *c == '.') {
+            for (label_index, label) in domain_buffer.split_mut(|c| *c == '.').enumerate() {
                 if let Some((first, tail)) = label.split_first_mut() {
                     let first_bc = self.data.bidi_class(*first);
                     if !FIRST_BC_MASK.intersects(first_bc.to_mask()) {
@@ -1455,6 +1455,7 @@ impl Uts46 {
                         }
                         had_errors = true;
                         *first = '\u{FFFD}';
+                        already_punycode[label_index] = AlreadyAsciiLabel::Other;
                         continue;
                     }
                     let is_ltr = first_bc.is_ltr();
@@ -1475,6 +1476,7 @@ impl Uts46 {
                                 }
                                 had_errors = true;
                                 *last = '\u{FFFD}';
+                                already_punycode[label_index] = AlreadyAsciiLabel::Other;
                             }
                             if is_ltr {
                                 for c in prior.iter_mut() {
@@ -1485,6 +1487,7 @@ impl Uts46 {
                                         }
                                         had_errors = true;
                                         *c = '\u{FFFD}';
+                                        already_punycode[label_index] = AlreadyAsciiLabel::Other;
                                     }
                                 }
                             } else {
@@ -1497,6 +1500,7 @@ impl Uts46 {
                                         }
                                         had_errors = true;
                                         *c = '\u{FFFD}';
+                                        already_punycode[label_index] = AlreadyAsciiLabel::Other;
                                     } else {
                                         match numeral_state {
                                             RtlNumeralState::Undecided => {
@@ -1513,6 +1517,8 @@ impl Uts46 {
                                                     }
                                                     had_errors = true;
                                                     *c = '\u{FFFD}';
+                                                    already_punycode[label_index] =
+                                                        AlreadyAsciiLabel::Other;
                                                 }
                                             }
                                             RtlNumeralState::Arabic => {
@@ -1522,6 +1528,8 @@ impl Uts46 {
                                                     }
                                                     had_errors = true;
                                                     *c = '\u{FFFD}';
+                                                    already_punycode[label_index] =
+                                                        AlreadyAsciiLabel::Other;
                                                 }
                                             }
                                         }
@@ -1537,6 +1545,7 @@ impl Uts46 {
                                     }
                                     had_errors = true;
                                     *last = '\u{FFFD}';
+                                    already_punycode[label_index] = AlreadyAsciiLabel::Other;
                                 }
                             }
                             break;
@@ -1550,6 +1559,8 @@ impl Uts46 {
                 }
             }
         }
+
+        let passthrough_up_to = if had_errors { 0 } else { passthrough_up_to };
 
         (passthrough_up_to, is_bidi, had_errors)
     }
